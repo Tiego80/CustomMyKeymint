@@ -62,11 +62,13 @@ jobs:
       run: |
         cd boringssl
         export PATH="$HOME/.cargo/bin:$PATH"
-        # bindgen runs inside CMake without a sysroot, so it resolves the host
-        # <bits/floatn.h> instead of the NDK's, and glibc's rejects
-        # --target=aarch64-linux-android. Give bindgen the NDK sysroot that the
-        # rest of this build already passes to the compiler.
-        export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot -I$ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android"
+        # bindgen is invoked by CMake with a bare --target=aarch64-linux-android
+        # and no sysroot, so it reads the host's <bits/floatn.h> (glibc rejects
+        # that target). NDK r30's sys/cdefs.h also refuses an unversioned
+        # triple, so give bindgen the versioned target and the sysroot this
+        # build already passes to the compiler. The dashed variable name is the
+        # target-specific one bindgen checks first.
+        export BINDGEN_EXTRA_CLANG_ARGS_aarch64-linux-android="--target=aarch64-linux-android26 --sysroot=$ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot -I$ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android"
         $ANDROID_SDK_ROOT/cmake/4.1.2/bin/cmake -GNinja -B build \
           -DRUST_BINDINGS=aarch64-linux-android \
           -DCMAKE_SYSROOT=$ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/ \
