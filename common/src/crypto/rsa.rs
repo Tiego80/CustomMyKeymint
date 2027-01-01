@@ -98,8 +98,7 @@ impl Key {
                 return 0;
             }
         };
-        let len = u32::from(rsa_pvt_key.modulus.as_bytes().len());
-        len as usize
+        rsa_pvt_key.modulus.as_bytes().len()
     }
 }
 
