@@ -27,7 +27,14 @@ const CONFIG_PATH: &str = "/data/misc/keystore/omk/config.toml";
 const KEYMINT_RESTART_MARKER: &str = "/data/adb/omk/restart.keymint";
 const CONFIG_VERSION_V1: u32 = 1;
 const CONFIG_VERSION_V2: u32 = 2;
-const CURRENT_CONFIG_VERSION: u32 = 3;
+const CONFIG_VERSION_V3: u32 = 3;
+const CURRENT_CONFIG_VERSION: u32 = 4;
+
+/// The `ta_operation_delay_ms` default that shipped before the AES-GCM
+/// `update()` hot path was de-delayed. A v3 config file carries it as a
+/// literal value, so migration recognizes and replaces exactly this range and
+/// leaves any operator-chosen range alone.
+const LEGACY_TA_OPERATION_DELAY_MS: [i64; 2] = [9, 21];
 
 const REPLACE_SAVE_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
 const REPLACE_SAVE_RETRY_LIMIT: usize = 10;
@@ -372,18 +379,25 @@ fn parse_config_file(contents: &str, allow_migration: bool) -> Result<ParsedConf
             upgrade_v0_to_v1(&mut table)?;
             upgrade_v1_to_v2(&mut table)?;
             upgrade_v2_to_v3(&mut table)?;
+            upgrade_v3_to_v4(&mut table)?;
             true
         }
         CONFIG_VERSION_V1 if allow_migration => {
             upgrade_v1_to_v2(&mut table)?;
             upgrade_v2_to_v3(&mut table)?;
+            upgrade_v3_to_v4(&mut table)?;
             true
         }
         CONFIG_VERSION_V2 if allow_migration => {
             upgrade_v2_to_v3(&mut table)?;
+            upgrade_v3_to_v4(&mut table)?;
             true
         }
-        0 | CONFIG_VERSION_V1 | CONFIG_VERSION_V2 => {
+        CONFIG_VERSION_V3 if allow_migration => {
+            upgrade_v3_to_v4(&mut table)?;
+            true
+        }
+        0 | CONFIG_VERSION_V1 | CONFIG_VERSION_V2 | CONFIG_VERSION_V3 => {
             return Err(anyhow!("config version {version} requires a keymint restart to migrate"))
         }
         CURRENT_CONFIG_VERSION => false,
@@ -448,6 +462,39 @@ fn upgrade_v2_to_v3(table: &mut toml::Table) -> Result<()> {
         .and_then(toml::Value::as_table_mut)
         .ok_or_else(|| anyhow!("config is missing a valid [main] table"))?;
     main.insert("retire_stale_keybox_bound_keys".to_string(), toml::Value::Boolean(true));
+    table.insert("version".to_string(), toml::Value::Integer(i64::from(CONFIG_VERSION_V3)));
+    Ok(())
+}
+
+/// Drop the multi-millisecond timing floor that used to be the default for
+/// every TA operation call, so a 16-byte AES-GCM `update()` is not visibly
+/// slower than the device's Binder round trip.
+///
+/// Only the shipped legacy default is rewritten: an explicit operator range is
+/// preserved, and a missing field already picks up the new default.
+fn upgrade_v3_to_v4(table: &mut toml::Table) -> Result<()> {
+    let main = table
+        .get_mut("main")
+        .and_then(toml::Value::as_table_mut)
+        .ok_or_else(|| anyhow!("config is missing a valid [main] table"))?;
+    let is_legacy_default = main
+        .get("ta_operation_delay_ms")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|range| {
+            range.len() == 2
+                && range.iter().zip(LEGACY_TA_OPERATION_DELAY_MS).all(|(value, legacy)| {
+                    value.as_integer() == Some(legacy)
+                })
+        });
+    if is_legacy_default {
+        main.insert(
+            "ta_operation_delay_ms".to_string(),
+            toml::Value::Array(vec![
+                toml::Value::Integer(0),
+                toml::Value::Integer(0),
+            ]),
+        );
+    }
     table.insert("version".to_string(), toml::Value::Integer(i64::from(CURRENT_CONFIG_VERSION)));
     Ok(())
 }
@@ -1018,7 +1065,9 @@ impl Default for MainConfig {
         Self {
             backend: Backend::Injector,
             log_level: "debug".to_string(),
-            ta_operation_delay_ms: [9, 21],
+            // The operation range covers the AES-GCM update() hot path, where a
+            // multi-millisecond floor is a visible synthetic timing signature.
+            ta_operation_delay_ms: [0, 0],
             ta_generation_delay_ms: [6, 16],
             ta_control_delay_ms: [1, 4],
             force_skip_system_biometric_hat_verification: true,
@@ -1607,7 +1656,7 @@ force_skip_system_biometric_hat_verification = true"#,
         }
         let contents = toml::to_string_pretty(&table).unwrap();
         let parsed = parse_config_file(&contents, false).unwrap().config_file;
-        assert_eq!(parsed.main.ta_operation_delay_ms, [9, 21]);
+        assert_eq!(parsed.main.ta_operation_delay_ms, [0, 0]);
         assert_eq!(parsed.main.ta_generation_delay_ms, [6, 16]);
         assert_eq!(parsed.main.ta_control_delay_ms, [1, 4]);
 
@@ -1910,6 +1959,57 @@ imei2 = ""
     }
 
     #[test]
+    fn config_v3_migration_clears_only_the_legacy_operation_delay_default() {
+        // The shipped v3 default range is the synthetic timing floor the AES-GCM
+        // update() hot path must not carry; migration replaces exactly it.
+        let mut table: toml::Table =
+            toml::from_str(&toml::to_string_pretty(&ConfigFile::default()).unwrap()).unwrap();
+        table.insert("version".to_string(), toml::Value::Integer(i64::from(CONFIG_VERSION_V3)));
+        table.get_mut("main").and_then(toml::Value::as_table_mut).unwrap().insert(
+            "ta_operation_delay_ms".to_string(),
+            toml::Value::Array(vec![toml::Value::Integer(9), toml::Value::Integer(21)]),
+        );
+        let parsed = parse_config_file(&toml::to_string_pretty(&table).unwrap(), true).unwrap();
+        assert!(parsed.migrated);
+        assert_eq!(parsed.config_file.version, CURRENT_CONFIG_VERSION);
+        assert_eq!(parsed.config_file.main.ta_operation_delay_ms, [0, 0]);
+        // The sibling ranges keep their own defaults.
+        assert_eq!(parsed.config_file.main.ta_generation_delay_ms, [6, 16]);
+        assert_eq!(parsed.config_file.main.ta_control_delay_ms, [1, 4]);
+
+        // An explicitly chosen range is the operator's decision and survives.
+        for chosen in [[4, 8], [0, 0], [9, 22]] {
+            let mut table: toml::Table =
+                toml::from_str(&toml::to_string_pretty(&ConfigFile::default()).unwrap()).unwrap();
+            table.insert("version".to_string(), toml::Value::Integer(i64::from(CONFIG_VERSION_V3)));
+            table.get_mut("main").and_then(toml::Value::as_table_mut).unwrap().insert(
+                "ta_operation_delay_ms".to_string(),
+                toml::Value::Array(vec![
+                    toml::Value::Integer(chosen[0].into()),
+                    toml::Value::Integer(chosen[1].into()),
+                ]),
+            );
+            let parsed =
+                parse_config_file(&toml::to_string_pretty(&table).unwrap(), true).unwrap();
+            assert!(parsed.migrated);
+            assert_eq!(parsed.config_file.version, CURRENT_CONFIG_VERSION);
+            assert_eq!(parsed.config_file.main.ta_operation_delay_ms, chosen);
+        }
+
+        // A v3 file with no range at all already picks up the new default.
+        let mut table: toml::Table =
+            toml::from_str(&toml::to_string_pretty(&ConfigFile::default()).unwrap()).unwrap();
+        table.insert("version".to_string(), toml::Value::Integer(i64::from(CONFIG_VERSION_V3)));
+        table
+            .get_mut("main")
+            .and_then(toml::Value::as_table_mut)
+            .unwrap()
+            .remove("ta_operation_delay_ms");
+        let parsed = parse_config_file(&toml::to_string_pretty(&table).unwrap(), true).unwrap();
+        assert_eq!(parsed.config_file.main.ta_operation_delay_ms, [0, 0]);
+    }
+
+    #[test]
     fn config_version_validation_handles_v0_and_rejects_unsupported_values() {
         assert_eq!(config_version(&toml::Table::new()).unwrap(), 0);
 
@@ -1919,7 +2019,7 @@ imei2 = ""
             assert!(config_version(&table).is_err());
         }
 
-        for version in [0, CONFIG_VERSION_V1, CONFIG_VERSION_V2] {
+        for version in [0, CONFIG_VERSION_V1, CONFIG_VERSION_V2, CONFIG_VERSION_V3] {
             let mut table: toml::Table =
                 toml::from_str(&toml::to_string_pretty(&ConfigFile::default()).unwrap()).unwrap();
             table.insert("version".to_string(), toml::Value::Integer(i64::from(version)));

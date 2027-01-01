@@ -58,11 +58,34 @@ pub(super) unsafe fn register_operation_target_from_reply(
     Ok(true)
 }
 
+/// Prefix stock keystore2 attaches to an operation call made on an operation
+/// that is already gone.
+///
+/// Stock keystore2 answers such a call from `KeystoreOperation::with_locked_operation`:
+/// its `None` arm wraps `Error::Km(INVALID_OPERATION_HANDLE)` in the
+/// `with_locked_operation` context, and `into_binder` renders the resulting
+/// anyhow chain as the service-specific message. Replying with the bare code
+/// and no message makes the carrier distinguishable from a real one, because a
+/// stock reply always carries that chain.
+const OPERATION_WITH_LOCKED_CONTEXT: &str =
+    "system/security/keystore2/src/operation.rs:800: KeystoreOperation::with_locked_operation";
+
+fn operation_service_specific_reply(code: i32, cause: &str) -> anyhow::Result<parcel::OwnedReply> {
+    let message = format!("{OPERATION_WITH_LOCKED_CONTEXT}\n\nCaused by:\n    {cause}");
+    let status = Status::new_service_specific_error(code, Some(message));
+    parcel::build_status_reply(&status)
+}
+
 fn invalid_operation_handle_reply() -> anyhow::Result<parcel::OwnedReply> {
-    build_service_specific_reply(
+    operation_service_specific_reply(
         crate::android::hardware::security::keymint::ErrorCode::ErrorCode::INVALID_OPERATION_HANDLE
             .0,
+        "Error::Km(r#INVALID_OPERATION_HANDLE)",
     )
+}
+
+fn operation_busy_reply() -> anyhow::Result<parcel::OwnedReply> {
+    operation_service_specific_reply(ResponseCode::OPERATION_BUSY.0, "Error::Rc(r#OPERATION_BUSY)")
 }
 
 pub(in crate::hook::rewrite) fn build_no_carrier_create_operation_reply(
@@ -160,7 +183,7 @@ pub(in crate::hook::rewrite) fn build_operation_reply_rewrite(
     let _call_guard = match target.call_gate.try_lock() {
         Ok(guard) => guard,
         Err(std::sync::TryLockError::WouldBlock) => {
-            return Ok(Some(build_service_specific_reply(ResponseCode::OPERATION_BUSY.0)?));
+            return Ok(Some(operation_busy_reply()?));
         }
         Err(std::sync::TryLockError::Poisoned(_)) => {
             return Ok(Some(synthetic_fallback_reply()));
@@ -207,7 +230,7 @@ pub(in crate::hook::rewrite) fn build_native_operation_reply(
     let _call_guard = match state.call_gate.try_lock() {
         Ok(guard) => guard,
         Err(std::sync::TryLockError::WouldBlock) => {
-            return build_service_specific_reply(ResponseCode::OPERATION_BUSY.0);
+            return operation_busy_reply();
         }
         Err(std::sync::TryLockError::Poisoned(_)) => {
             return Ok(synthetic_fallback_reply());

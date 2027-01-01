@@ -1064,15 +1064,6 @@ pub fn count_key_entries(db: &mut KeystoreDB, domain: Domain, namespace: i64) ->
     Ok(db.count_keys(domain, namespace, KeyType::Client)? as i32)
 }
 
-/// Keep tag names for diagnostics without logging any parameter values.
-pub fn log_security_safe_params(params: &[KmKeyParameter]) -> Vec<Tag> {
-    params
-        .iter()
-        .filter(|kp| kp.tag != Tag::APPLICATION_ID && kp.tag != Tag::APPLICATION_DATA)
-        .map(|parameter| parameter.tag)
-        .collect()
-}
-
 /// Trait implemented by objects that can be used to decrypt cipher text using AES-GCM.
 pub trait AesGcm {
     /// Deciphers `data` using the initialization vector `iv` and AEAD tag `tag`

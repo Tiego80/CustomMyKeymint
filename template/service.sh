@@ -55,6 +55,20 @@ check_reset_prop() {
   [ -z "$VALUE" ] || [ "$VALUE" = "$EXPECTED" ] || "$RESETPROP_BIN" "$NAME" "$EXPECTED"
 }
 
+# sys.usb.adb.disabled only ever carries a stock-safe value: unset, "0" or "1".
+# A whitespace-only value is a tamper signature, so a property that already
+# holds one of the three stock states is left untouched and anything else is
+# normalized to "0" (adb not disabled), which is the stock default state.
+reset_adb_disabled_prop() {
+  local NAME="sys.usb.adb.disabled"
+  local VALUE
+  VALUE=$("$RESETPROP_BIN" "$NAME" 2>/dev/null)
+  case "$VALUE" in
+    ""|0|1) return 0 ;;
+  esac
+  "$RESETPROP_BIN" "$NAME" "0"
+}
+
 check_missing_prop() {
   local NAME="$1"
   local EXPECTED="$2"
@@ -111,8 +125,9 @@ if [ -n "$RESETPROP_BIN" ]; then
   check_reset_prop "ro.boot.realme.lockstate" "1"
   check_reset_prop "ro.crypto.state" "encrypted"
 
-  # Hide adb debugging traces.
-  "$RESETPROP_BIN" "sys.usb.adb.disabled" " "
+  # Hide adb debugging traces. Only stock-safe values are written here: the
+  # property must never hold whitespace, which is a tamper signature.
+  reset_adb_disabled_prop
   # Hide recovery boot mode.
   contains_reset_prop "ro.bootmode" "recovery" "unknown"
   contains_reset_prop "ro.boot.bootmode" "recovery" "unknown"

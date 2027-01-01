@@ -444,29 +444,6 @@ fn test_merge_and_sort_lists_with_filtering_and_dups() -> Result<()> {
 }
 
 #[test]
-fn test_list_key_parameters_with_filter_on_security_sensitive_info() -> Result<()> {
-    let params = vec![
-        KmKeyParameter { tag: Tag::APPLICATION_ID, value: KeyParameterValue::Integer(0) },
-        KmKeyParameter { tag: Tag::APPLICATION_DATA, value: KeyParameterValue::Integer(0) },
-        KmKeyParameter {
-            tag: Tag::CERTIFICATE_NOT_AFTER,
-            value: KeyParameterValue::DateTime(UNDEFINED_NOT_AFTER),
-        },
-        KmKeyParameter { tag: Tag::CERTIFICATE_NOT_BEFORE, value: KeyParameterValue::DateTime(0) },
-        KmKeyParameter {
-            tag: Tag::ATTESTATION_CHALLENGE,
-            value: KeyParameterValue::Blob(b"private-challenge".to_vec()),
-        },
-    ];
-    let wanted =
-        vec![Tag::CERTIFICATE_NOT_AFTER, Tag::CERTIFICATE_NOT_BEFORE, Tag::ATTESTATION_CHALLENGE];
-
-    assert_eq!(log_security_safe_params(&params), wanted);
-    assert!(!format!("{:?}", log_security_safe_params(&params)).contains("private-challenge"));
-    Ok(())
-}
-
-#[test]
 fn test_app_info_for_uid() -> Result<()> {
     init_test_logging();
     assert_eq!(

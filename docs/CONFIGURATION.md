@@ -547,8 +547,8 @@ examples; keep the values from the active file unless the reported identity
 needs to change.
 
 ```toml
-# Configuration format. Keep this at 3.
-version = 3
+# Configuration format. Keep this at 4.
+version = 4
 
 [main]
 # The supported service connection. Keep this value unchanged.
@@ -559,7 +559,7 @@ log_level = "debug"
 force_skip_system_biometric_hat_verification = true
 # Extra random wait per software TA call: inclusive [minimum, maximum] in ms.
 # These defaults also apply when fields are absent; [0, 0] disables a category.
-ta_operation_delay_ms = [9, 21]
+ta_operation_delay_ms = [0, 0]
 ta_generation_delay_ms = [6, 16]
 ta_control_delay_ms = [1, 4]
 # Retire dedicated ATTEST_KEY entries bound to a previous keybox identity.
@@ -681,7 +681,7 @@ calls to its software TA:
 
 | Field | Default range (ms) | Covered TA calls |
 | --- | --- | --- |
-| `ta_operation_delay_ms` | `[9, 21]` | `begin`, `updateAad`, `update`, `finish`, `abort`, `getKeyCharacteristics` |
+| `ta_operation_delay_ms` | `[0, 0]` | `begin`, `updateAad`, `update`, `finish`, `abort`, `getKeyCharacteristics` |
 | `ta_generation_delay_ms` | `[6, 16]` | `generateKey`, `importKey`, `importWrappedKey`, `upgradeKey`, `convertStorageKeyToEphemeral` |
 | `ta_control_delay_ms` | `[1, 4]` | `getHardwareInfo`, `addRngEntropy`, `deleteKey`, `deleteAllKeys`, `destroyAttestationIds`, `earlyBootEnded`, `getRootOfTrustChallenge`, `getRootOfTrust`, `sendRootOfTrust`, `setAdditionalAttestationInfo` |
 
@@ -716,11 +716,14 @@ These waits are independent of the fixed
 [`attestation_generation_delay_ms`](#attestation_generation_delay_ms) and
 [`operation_start_delay_ms`](#operation_start_delay_ms) settings in
 `injector.toml`. An applicable nonzero injector delay is added as well. For
-example, `operation_start_delay_ms = 12` plus the default TA operation range
-adds a 12 ms wait before the RPC and a separately sampled 9-21 ms wait before
-the TA `begin` call. Set both injector delays to `0` if only the TA ranges are
-wanted. Changing software timing does not provide hardware security, constrain
-total calls to a hardware timing interval, or guarantee a detector result.
+example, `operation_start_delay_ms = 12` adds a 12 ms wait before the RPC, and a
+nonzero `ta_operation_delay_ms` adds a separately sampled wait before the TA
+`begin` call. `ta_operation_delay_ms` defaults to `[0, 0]` so the AES-GCM
+`update()` hot path carries no artificial timing floor; raise the range
+explicitly if a device needs extra operation latency. Set both injector delays
+to `0` if only the TA ranges are wanted. Changing software timing does not
+provide hardware security, constrain total calls to a hardware timing interval,
+or guarantee a detector result.
 
 #### `retire_stale_keybox_bound_keys`
 

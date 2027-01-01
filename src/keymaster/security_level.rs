@@ -59,7 +59,7 @@ use crate::keymaster::security_level_manager;
 use crate::keymaster::super_key::{KeyBlob, SuperKeyManager};
 use crate::keymaster::utils::{
     app_info_for_uid, count_key_entries, is_device_id_attestation_tag, is_imei_attestation_tag,
-    key_characteristics_to_internal, key_parameters_to_authorizations, log_security_safe_params,
+    key_characteristics_to_internal, key_parameters_to_authorizations,
     upgrade_keyblob_if_required_with, AndroidUserId, AppUid, Challenge, UNDEFINED_NOT_AFTER,
 };
 use crate::plat::utils as plat_utils;
@@ -918,21 +918,13 @@ impl KeystoreSecurityLevel {
                             Ok(result)
                         },
                     )
-                    .context(ks_err!(
-                        "While generating with a user-generated \
-                      attestation key, parameter tags: {:?}.",
-                        log_security_safe_params(&params)
-                    ))
+                    .context(ks_err!("Using user generated attestation key."))
                     .map(|(result, _)| result);
                 rollback.finish(result)
             }
             None => self
                 .generate_key_and_retry_on_att_id_mismatch(&keymint, &params, None)
-                .context(ks_err!(
-                    "While generating without a provided \
-                 attestation key and parameter tags: {:?}.",
-                    log_security_safe_params(&params)
-                )),
+                .context(ks_err!("While generating Key without explicit attestation key.")),
         }
         .context(ks_err!())?;
 
@@ -1036,9 +1028,12 @@ impl KeystoreSecurityLevel {
                 domain: Domain::SELINUX, blob: Some(ref blob), alias: Some(_), ..
             } => blob,
             _ => {
+                // Match the stock keystore2 diagnostic, which prints the whole
+                // KeyDescriptor, instead of a redacted alias/blob-presence
+                // template that no AOSP build emits.
                 return Err(error::Error::Km(ErrorCode::INVALID_ARGUMENT)).context(ks_err!(
-                    "Alias and blob must be specified and domain must be APP or SELINUX. domain={:?} alias_present={} blob_present={}",
-                    key.domain, key.alias.is_some(), key.blob.is_some()
+                    "Alias and blob must be specified and domain must be APP or SELINUX. {:?}",
+                    key
                 ));
             }
         };

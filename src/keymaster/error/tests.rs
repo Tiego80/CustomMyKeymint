@@ -165,6 +165,45 @@ fn keystore_error_test() -> anyhow::Result<(), String> {
 }
 
 #[test]
+fn error_display_uses_stock_aidl_member_names() {
+    // Stock keystore2 formats the generated AIDL enums with `{0:?}`, whose Debug
+    // impl prints the declared member name. rsbinder derives a Debug that
+    // prints `ResponseCode(7)`; that shape is a synthetic-keystore tell, so the
+    // wire-facing diagnostics print the member name instead.
+    let rc = Error::Rc(ResponseCode::KEY_NOT_FOUND).to_string();
+    assert_eq!("Error::Rc(r#KEY_NOT_FOUND)", rc);
+    assert!(!rc.contains("ResponseCode("));
+
+    let km = Error::Km(ErrorCode::INVALID_ARGUMENT).to_string();
+    assert_eq!("Error::Km(r#INVALID_ARGUMENT)", km);
+    assert!(!km.contains("ErrorCode("));
+
+    assert_eq!("r#PERMISSION_DENIED", format_response_code(ResponseCode::PERMISSION_DENIED));
+    assert_eq!(
+        "r#INVALID_OPERATION_HANDLE",
+        format_error_code(ErrorCode::INVALID_OPERATION_HANDLE)
+    );
+
+    // A code outside the generated enum keeps the stock numeric fallback rather
+    // than inventing a name.
+    assert_eq!(
+        "41",
+        format_response_code(ResponseCode(41)),
+        "unknown response codes print as numbers"
+    );
+    assert_eq!("-9999", format_error_code(ErrorCode(-9999)));
+
+    // The service-specific message carries the same shape, and the whole
+    // exception chain still reaches the client.
+    let e: anyhow::Result<()> = Err(Error::Rc(ResponseCode::KEY_NOT_FOUND))
+        .context(format!("{LOCAL_SOURCE_ROOT}service.rs:172 In get_key_entry"));
+    let message = anyhow_error_to_cstring(&e.unwrap_err()).expect("message is a valid string");
+    assert!(message.contains("Error::Rc(r#KEY_NOT_FOUND)"), "message was {message}");
+    assert!(!message.contains("ResponseCode("), "message was {message}");
+    assert!(message.contains("Caused by:"), "message was {message}");
+}
+
+#[test]
 fn client_message_re_roots_source_paths() {
     let local = format!("{LOCAL_SOURCE_ROOT}security_level.rs:331 Malformed KeyParameter.");
     let rewritten = rewrite_source_root(local);
