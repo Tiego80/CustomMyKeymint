@@ -176,19 +176,9 @@ impl rsbinder::Remotable for AuthStub {
 }
 
 struct TestServer {
-    server: Arc<rsbinder::rpc::RpcServer>,
-    accept: Option<std::thread::JoinHandle<()>>,
-}
-
-impl Drop for TestServer {
-    fn drop(&mut self) {
-        self.server.stop_accepting();
-        if let Some(accept) = self.accept.take() {
-            let _ = accept.join();
-        }
-        self.server.terminate();
-        self.server.join_workers();
-    }
+    // `rsbinder` 0.14 returns an `RpcServerHandle` from `run_background()`; dropping it stops the
+    // accept loop, terminates every session and joins the workers.
+    _handle: rsbinder::rpc::RpcServerHandle,
 }
 
 fn with_test_auth<T>(
@@ -228,7 +218,7 @@ fn rpc_cache_serializes_connection_and_preserves_new_client_after_reentrant_fail
     server
         .add_service(rpc::AUTHORIZATION_SERVICE, rsbinder::Binder::new(AuthStub).as_binder())
         .unwrap();
-    let _server = TestServer { accept: Some(server.run_background()), server };
+    let _server = TestServer { _handle: server.run_background().unwrap() };
     let barrier = std::sync::Barrier::new(8);
     let identities = std::thread::scope(|scope| {
         let handles = (0..8)
