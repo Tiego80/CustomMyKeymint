@@ -477,22 +477,18 @@ fn upgrade_v3_to_v4(table: &mut toml::Table) -> Result<()> {
         .get_mut("main")
         .and_then(toml::Value::as_table_mut)
         .ok_or_else(|| anyhow!("config is missing a valid [main] table"))?;
-    let is_legacy_default = main
-        .get("ta_operation_delay_ms")
-        .and_then(toml::Value::as_array)
-        .is_some_and(|range| {
+    let is_legacy_default =
+        main.get("ta_operation_delay_ms").and_then(toml::Value::as_array).is_some_and(|range| {
             range.len() == 2
-                && range.iter().zip(LEGACY_TA_OPERATION_DELAY_MS).all(|(value, legacy)| {
-                    value.as_integer() == Some(legacy)
-                })
+                && range
+                    .iter()
+                    .zip(LEGACY_TA_OPERATION_DELAY_MS)
+                    .all(|(value, legacy)| value.as_integer() == Some(legacy))
         });
     if is_legacy_default {
         main.insert(
             "ta_operation_delay_ms".to_string(),
-            toml::Value::Array(vec![
-                toml::Value::Integer(0),
-                toml::Value::Integer(0),
-            ]),
+            toml::Value::Array(vec![toml::Value::Integer(0), toml::Value::Integer(0)]),
         );
     }
     table.insert("version".to_string(), toml::Value::Integer(i64::from(CURRENT_CONFIG_VERSION)));
@@ -1989,8 +1985,7 @@ imei2 = ""
                     toml::Value::Integer(chosen[1].into()),
                 ]),
             );
-            let parsed =
-                parse_config_file(&toml::to_string_pretty(&table).unwrap(), true).unwrap();
+            let parsed = parse_config_file(&toml::to_string_pretty(&table).unwrap(), true).unwrap();
             assert!(parsed.migrated);
             assert_eq!(parsed.config_file.version, CURRENT_CONFIG_VERSION);
             assert_eq!(parsed.config_file.main.ta_operation_delay_ms, chosen);
