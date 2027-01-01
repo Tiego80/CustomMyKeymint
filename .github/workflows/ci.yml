@@ -61,7 +61,12 @@ jobs:
       if: steps.boringssl-cache.outputs.cache-hit != 'true'
       run: |
         cd boringssl
-        export PATH="~/.cargo/bin:$PATH"
+        export PATH="$HOME/.cargo/bin:$PATH"
+        # bindgen runs inside CMake without a sysroot, so it resolves the host
+        # <bits/floatn.h> instead of the NDK's, and glibc's rejects
+        # --target=aarch64-linux-android. Give bindgen the NDK sysroot that the
+        # rest of this build already passes to the compiler.
+        export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot -I$ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/aarch64-linux-android"
         $ANDROID_SDK_ROOT/cmake/4.1.2/bin/cmake -GNinja -B build \
           -DRUST_BINDINGS=aarch64-linux-android \
           -DCMAKE_SYSROOT=$ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/ \
