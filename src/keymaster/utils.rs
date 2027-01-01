@@ -1104,9 +1104,10 @@ pub(crate) fn get_interface_once<T: FromIBinder + ?Sized>(
             debug!("event=service_lookup service={name} result=not_registered");
             return Err(StatusCode::NameNotFound);
         }
-        Err(code) => {
+        Err(status) => {
             // Keep the transport cause distinguishable from "not registered": a refused or
             // otherwise failed lookup must not read as a missing service.
+            let code = StatusCode::from(status);
             warn!("event=service_lookup_failed service={name} code={code:?}");
             return Err(code);
         }

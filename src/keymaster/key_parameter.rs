@@ -34,7 +34,7 @@
 //!     pub fn new_from_sql(tag: Tag, data: &SqlField) -> Result<Self>;
 //!     pub fn new_from_tag_primitive_pair<T: Into<Primitive>>(tag: Tag, v: T)
 //!        -> Result<Self, PrimitiveError>;
-//!     fn to_sql(&self) -> SqlResult<ToSqlOutput>
+//!     fn to_sql(&self, a: Assign<'_>) -> SqlResult<()>
 //! }
 //!
 //! use ...::keymint::KeyParameter as KmKeyParameter;
@@ -107,7 +107,7 @@ pub use crate::android::hardware::security::keymint::{
     MlDsaVariant::MlDsaVariant, PaddingMode::PaddingMode, SecurityLevel::SecurityLevel, Tag::Tag,
 };
 use anyhow::{Context, Result};
-use rusqlite::types::{Null, ToSql, ToSqlOutput};
+use rusqlite::types::ToSql;
 use rusqlite::Result as SqlResult;
 use serde::de::Deserializer;
 use serde::ser::Serializer;
@@ -402,10 +402,10 @@ macro_rules! implement_get_tag {
 ///
 /// Output:
 /// ```
-/// fn to_sql(&self) -> SqlResult<ToSqlOutput> {
+/// fn to_sql(&self, a: Assign<'_>) -> SqlResult<()> {
 ///     match self {
-///         KeyParameterValue::Invalid => Ok(ToSqlOutput::from(Null)),
-///         KeyParameterValue::Algorithm(v) => Ok(ToSqlOutput::from(v.to_primitive())),
+///         KeyParameterValue::Invalid => a.assign_null(),
+///         KeyParameterValue::Algorithm(v) => assign_primitive(a, v.to_primitive()),
 ///     }
 /// }
 /// ```
@@ -417,7 +417,7 @@ macro_rules! implement_to_sql {
         [$vname:ident($vtype:ty), $($in:tt)*]
     ) => {
         implement_to_sql!{@replace_type_spec $enum_name, [ $($out)*
-            $enum_name::$vname(v) => Ok(ToSqlOutput::from(v.to_primitive())),
+            $enum_name::$vname(v) => assign_primitive(a, v.to_primitive()),
         ], [$($in)*]}
     };
     (
@@ -427,12 +427,12 @@ macro_rules! implement_to_sql {
         [$vname:ident, $($in:tt)*]
     ) => {
         implement_to_sql!{@replace_type_spec $enum_name, [ $($out)*
-            $enum_name::$vname => Ok(ToSqlOutput::from(Null)),
+            $enum_name::$vname => a.assign_null(),
         ], [$($in)*]}
     };
     (@replace_type_spec $enum_name:ident, [$($out:tt)*], []) => {
         /// Converts $enum_name to be stored in a rusqlite database.
-        fn to_sql(&self) -> SqlResult<ToSqlOutput<'_>> {
+        fn to_sql(&self, a: rusqlite::types::Assign<'_>) -> SqlResult<()> {
             match self {
                 $($out)*
             }
@@ -445,6 +445,15 @@ macro_rules! implement_to_sql {
             implement_to_sql!{@replace_type_spec $enum_name, [], [$($vname$(($vtype))?,)*]}
         }
 
+    }
+}
+
+/// Assigns a [`Primitive`] to a rusqlite statement parameter.
+fn assign_primitive(a: rusqlite::types::Assign<'_>, p: Primitive) -> SqlResult<()> {
+    match p {
+        Primitive::I64(v) => a.assign_int(v),
+        Primitive::I32(v) => a.assign_int(v.into()),
+        Primitive::Vec(v) => a.assign_transient_blob(v),
     }
 }
 

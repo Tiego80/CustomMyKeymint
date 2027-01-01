@@ -208,7 +208,7 @@ fn rpc_cache_serializes_connection_and_preserves_new_client_after_reentrant_fail
     let path = std::env::temp_dir().join(format!("omk-rpc-{}.sock", std::process::id()));
     let server = rsbinder::rpc::RpcServer::setup_unix_server(&path).unwrap();
     server.set_android13plus(rpc::WIRE_MAX_VERSION);
-    server.set_max_threads(8);
+    server.set_max_threads(8).unwrap();
     let accepted = Arc::new(AtomicUsize::new(0));
     let connections = Arc::clone(&accepted);
     server.set_authorizer(move |_| {

@@ -70,10 +70,10 @@ use log::info;
 use rand::random;
 use rusqlite::{
     params, params_from_iter,
+    types::Assign,
     types::FromSql,
     types::FromSqlResult,
-    types::ToSqlOutput,
-    types::{FromSqlError, Value, ValueRef},
+    types::{FromSqlError, ValueRef},
     Connection, OptionalExtension, ToSql, Transaction,
 };
 use std::{
@@ -288,12 +288,12 @@ pub enum KeyType {
 }
 
 impl ToSql for KeyType {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Owned(Value::Integer(match self {
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        a.assign_int(match self {
             KeyType::Client => 0,
             KeyType::Super => 1,
             // Value 2 is reserved; was previously `KeyType::Attestation`
-        })))
+        })
     }
 }
 
@@ -340,8 +340,8 @@ impl Uuid {
 }
 
 impl ToSql for Uuid {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        self.0.to_sql()
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        self.0.to_sql(a)
     }
 }
 
@@ -376,10 +376,10 @@ pub enum EncryptedBy {
 }
 
 impl ToSql for EncryptedBy {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
         match self {
-            Self::Password => Ok(ToSqlOutput::Owned(Value::Null)),
-            Self::KeyId(id) => id.to_sql(),
+            Self::Password => a.assign_null(),
+            Self::KeyId(id) => a.assign_int(*id),
         }
     }
 }
@@ -434,8 +434,8 @@ impl DateTime {
 }
 
 impl ToSql for DateTime {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Owned(Value::Integer(self.0)))
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        a.assign_int(self.0)
     }
 }
 
@@ -496,12 +496,12 @@ enum KeyLifeCycle {
 }
 
 impl ToSql for KeyLifeCycle {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        match self {
-            Self::Existing => Ok(ToSqlOutput::Owned(Value::Integer(0))),
-            Self::Live => Ok(ToSqlOutput::Owned(Value::Integer(1))),
-            Self::Unreferenced => Ok(ToSqlOutput::Owned(Value::Integer(2))),
-        }
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        a.assign_int(match self {
+            Self::Existing => 0,
+            Self::Live => 1,
+            Self::Unreferenced => 2,
+        })
     }
 }
 
@@ -530,12 +530,12 @@ enum BlobState {
 }
 
 impl ToSql for BlobState {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        match self {
-            Self::Current => Ok(ToSqlOutput::Owned(Value::Integer(0))),
-            Self::Superseded => Ok(ToSqlOutput::Owned(Value::Integer(1))),
-            Self::Orphaned => Ok(ToSqlOutput::Owned(Value::Integer(2))),
-        }
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        a.assign_int(match self {
+            Self::Current => 0,
+            Self::Superseded => 1,
+            Self::Orphaned => 2,
+        })
     }
 }
 
@@ -785,8 +785,8 @@ impl SubComponentType {
 }
 
 impl ToSql for SubComponentType {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        self.0.to_sql()
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        self.0.to_sql(a)
     }
 }
 
@@ -862,8 +862,8 @@ impl BootTime {
 }
 
 impl ToSql for BootTime {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Owned(Value::Integer(self.0)))
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        a.assign_int(self.0)
     }
 }
 
@@ -3462,7 +3462,10 @@ impl KeystoreDB {
                 Err(rusqlite::Error::SqliteFailure(
                     libsqlite3_sys::Error {
                         code: libsqlite3_sys::ErrorCode::ConstraintViolation,
-                        extended_code: libsqlite3_sys::SQLITE_CONSTRAINT_UNIQUE,
+                        extended_code: std::num::NonZero::new(
+                            libsqlite3_sys::SQLITE_CONSTRAINT_UNIQUE,
+                        )
+                        .unwrap(),
                     },
                     _,
                 )) => (),

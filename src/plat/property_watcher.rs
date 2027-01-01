@@ -10,8 +10,8 @@ impl PropertyWatcher {
     }
 
     pub fn read(&self) -> Result<String> {
-        rsproperties::system_properties()
-            .get_with_result(self.name.as_str())
+        rsproperties::system_properties()?
+            .get(self.name.as_str())
             .context(anyhow!("Property '{}' not found", self.name))
     }
 
@@ -19,7 +19,7 @@ impl PropertyWatcher {
     /// yet as `None` instead of an error. Early-boot callers use this to wait
     /// for a property service without treating ordinary absence as a failure.
     pub fn try_read(&self) -> Result<Option<String>> {
-        match rsproperties::system_properties().get_with_result(self.name.as_str()) {
+        match rsproperties::system_properties()?.get(self.name.as_str()) {
             std::result::Result::Ok(value) => Ok(Some(value)),
             std::result::Result::Err(rsproperties::Error::NotFound(_)) => Ok(None),
             std::result::Result::Err(error) => {
@@ -36,20 +36,18 @@ impl PropertyWatcher {
     }
 
     pub fn wait(&self, old_value: Option<&str>) -> Result<()> {
-        let system_props = rsproperties::system_properties();
+        let system_props = rsproperties::system_properties()?;
         let val = system_props
             .find(&self.name)?
             .ok_or_else(|| anyhow!("Property '{}' not found", self.name))?;
-        let serial = system_props
-            .serial(&val)
-            .ok_or_else(|| anyhow!("Failed to read property '{}' serial", self.name))?;
+        let serial = system_props.serial(val)?;
         if let Some(old_value) = old_value {
             let current = self.read()?;
             if current != old_value {
                 return Ok(());
             }
         }
-        system_props.wait(Some(&val), Some(serial), None);
+        system_props.wait(val, serial)?;
         Ok(())
     }
 }
