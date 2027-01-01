@@ -78,9 +78,8 @@ impl Key {
     ///        publicExponent     INTEGER  }  -- e
     ///     ```
     pub fn subject_public_key(&self) -> Result<Vec<u8>, Error> {
-        let rsa_pvt_key: RsaPrivateKeyRef =
-            RsaPrivateKey::from_der(self.0.as_slice())
-                .map_err(|e| pkcs1_der_error(e, format_args!("failed to parse RsaPrivateKey")))?;
+        let rsa_pvt_key: RsaPrivateKeyRef = RsaPrivateKey::from_der(self.0.as_slice())
+            .map_err(|e| pkcs1_der_error(e, format_args!("failed to parse RsaPrivateKey")))?;
 
         let rsa_pub_key = rsa_pvt_key.public_key();
         let mut encoded_data = Vec::<u8>::new();
