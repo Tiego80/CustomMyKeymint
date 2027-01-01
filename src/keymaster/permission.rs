@@ -303,7 +303,7 @@ impl IntoIterator for KeyPermSet {
 
 pub(crate) fn resolve_caller_info(ctx: Option<&CallerInfo>) -> CallerInfo {
     ctx.cloned().unwrap_or_else(|| {
-        let calling = CallingContext::default();
+        let calling = CallingContext::current();
         CallerInfo {
             uid: i64::from(calling.uid),
             sid: calling.sid.map(|sid| sid.to_string_lossy().into_owned()).unwrap_or_default(),

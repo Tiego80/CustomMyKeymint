@@ -1319,7 +1319,7 @@ fn is_keybox_bound_attestation_key(
 }
 
 fn caller_uid(ctx: Option<&CallerInfo>) -> AppUid {
-    AppUid(ctx.map(|ctx| ctx.uid).unwrap_or_else(|| CallingContext::default().uid.into()))
+    AppUid(ctx.map(|ctx| ctx.uid).unwrap_or_else(|| CallingContext::current().uid.into()))
 }
 
 impl binder::Interface for AospSecurityLevelWrapper {}

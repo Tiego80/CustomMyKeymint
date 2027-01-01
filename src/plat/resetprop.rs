@@ -117,10 +117,8 @@ fn require_binder_service<T>(name: &str, lookup: rsbinder::BinderResult<Option<T
                 Err(BinderServiceUnavailable(name.to_string()).into())
             }
             // FailedTransaction is deliberately excluded: rsbinder also uses it for AIDL exceptions.
-            _ => {
-                Err(anyhow::Error::new(BinderLookupFailed(name.to_string())))
-                    .with_context(|| format!("failed to look up Binder service {name}"))
-            }
+            _ => Err(anyhow::Error::new(BinderLookupFailed(name.to_string())))
+                .with_context(|| format!("failed to look up Binder service {name}")),
         },
     }
 }
@@ -1093,11 +1091,8 @@ mod tests {
     fn service_lookup_only_retries_missing_or_transport_failures() {
         assert_eq!(require_binder_service(PHONE_SERVICE, Ok(Some(7_u8))).unwrap(), 7);
 
-        let unavailable: [rsbinder::BinderResult<Option<()>>; 3] = [
-            Ok(None),
-            Err(StatusCode::DeadObject.into()),
-            Err(StatusCode::NotEnoughData.into()),
-        ];
+        let unavailable: [rsbinder::BinderResult<Option<()>>; 3] =
+            [Ok(None), Err(StatusCode::DeadObject.into()), Err(StatusCode::NotEnoughData.into())];
         for lookup in unavailable {
             let error = require_binder_service(PHONE_SERVICE, lookup).unwrap_err();
             assert!(is_binder_service_unavailable(&error));
@@ -1115,9 +1110,9 @@ mod tests {
             let error =
                 require_binder_service::<()>(PHONE_SERVICE, Err(status.into())).unwrap_err();
             assert!(!is_binder_service_unavailable(&error));
-            assert!(
-                error.chain().any(|cause| cause.downcast_ref::<BinderLookupFailed>().is_some())
-            );
+            assert!(error
+                .chain()
+                .any(|cause| cause.downcast_ref::<BinderLookupFailed>().is_some()));
             assert!(helper_error_response(&error).starts_with("ERR\t"));
         }
     }

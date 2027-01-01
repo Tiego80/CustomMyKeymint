@@ -483,7 +483,7 @@ impl KeystoreService {
 }
 
 fn calling_uid(ctx: Option<&CallerInfo>) -> AppUid {
-    AppUid(ctx.map(|ctx| ctx.uid).unwrap_or(CallingContext::default().uid.into()))
+    AppUid(ctx.map(|ctx| ctx.uid).unwrap_or(CallingContext::current().uid.into()))
 }
 
 impl rsbinder::Interface for KeystoreService {}
