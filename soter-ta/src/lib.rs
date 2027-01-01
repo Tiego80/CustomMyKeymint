@@ -7,6 +7,7 @@ pub mod hal;
 pub mod identities;
 pub mod parcel;
 pub mod platform;
+pub mod rng;
 pub mod service;
 pub mod state;
 pub mod stats;

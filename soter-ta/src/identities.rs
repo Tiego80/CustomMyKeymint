@@ -12,12 +12,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     dispatch::{self, Outcome, Request},
     platform::Platform,
+    rng,
     state::TaState,
 };
 
@@ -290,7 +290,7 @@ fn change_at(root: &Path, change: Change) -> Result<Config, String> {
             }
             let state = TaState::generate_local().ok_or("Cannot generate local SOTER material")?;
             let mut bytes = [0; 16];
-            OsRng.fill_bytes(&mut bytes);
+            rng::fill_bytes(&mut bytes);
             let id = hex::encode(bytes);
             write(&root.join(format!("{id}.json")), &state.to_json())?;
             config.identities.push(Identity { id, name: name.trim().into(), cpu_id: state.cpu_id });
