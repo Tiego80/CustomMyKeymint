@@ -77,11 +77,9 @@ jobs:
           -DCMAKE_CXX_FLAGS=-mno-outline-atomics \
           -DANDROID_ABI=arm64-v8a \
           -DANDROID_PLATFORM=android-26
-        # bindgen's per-target variable is checked with dashes, which bash
-        # cannot `export` directly because dashes are invalid in an identifier.
-        env "BINDGEN_EXTRA_CLANG_ARGS_aarch64-linux-android=$BINDGEN_ARGS" \
-          "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=$BINDGEN_ARGS" \
-          ninja -j$(nproc) -C build
+        # bindgen appends these after CMake's own --target, so the versioned
+        # triple wins over the bare one CMake passes.
+        env "BINDGEN_EXTRA_CLANG_ARGS=$BINDGEN_ARGS" ninja -j$(nproc) -C build
     - name: Tar BoringSSL
       run: |
         tar czf boringssl.tar.gz boringssl/build boringssl/rust
