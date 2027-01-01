@@ -413,26 +413,28 @@ macro_rules! implement_to_sql {
     (
         @replace_type_spec
         $enum_name:ident,
+        $a:ident,
         [$($out:tt)*],
         [$vname:ident($vtype:ty), $($in:tt)*]
     ) => {
-        implement_to_sql!{@replace_type_spec $enum_name, [ $($out)*
-            $enum_name::$vname(v) => assign_primitive(a, v.to_primitive()),
+        implement_to_sql!{@replace_type_spec $enum_name, $a, [ $($out)*
+            $enum_name::$vname(v) => assign_primitive($a, v.to_primitive()),
         ], [$($in)*]}
     };
     (
         @replace_type_spec
         $enum_name:ident,
+        $a:ident,
         [$($out:tt)*],
         [$vname:ident, $($in:tt)*]
     ) => {
-        implement_to_sql!{@replace_type_spec $enum_name, [ $($out)*
-            $enum_name::$vname => a.assign_null(),
+        implement_to_sql!{@replace_type_spec $enum_name, $a, [ $($out)*
+            $enum_name::$vname => $a.assign_null(),
         ], [$($in)*]}
     };
-    (@replace_type_spec $enum_name:ident, [$($out:tt)*], []) => {
+    (@replace_type_spec $enum_name:ident, $a:ident, [$($out:tt)*], []) => {
         /// Converts $enum_name to be stored in a rusqlite database.
-        fn to_sql(&self, a: rusqlite::types::Assign<'_>) -> SqlResult<()> {
+        fn to_sql(&self, $a: rusqlite::types::Assign<'_>) -> SqlResult<()> {
             match self {
                 $($out)*
             }
@@ -442,15 +444,15 @@ macro_rules! implement_to_sql {
 
     ($enum_name:ident; $($vname:ident$(($vtype:ty))?),*) => {
         impl ToSql for $enum_name {
-            implement_to_sql!{@replace_type_spec $enum_name, [], [$($vname$(($vtype))?,)*]}
+            implement_to_sql!{@replace_type_spec $enum_name, a, [], [$($vname$(($vtype))?,)*]}
         }
 
     }
 }
 
 /// Assigns a [`Primitive`] to a rusqlite statement parameter.
-fn assign_primitive(a: rusqlite::types::Assign<'_>, p: Primitive) -> SqlResult<()> {
-    match p {
+fn assign_primitive<P: Into<Primitive>>(a: rusqlite::types::Assign<'_>, p: P) -> SqlResult<()> {
+    match p.into() {
         Primitive::I64(v) => a.assign_int(v),
         Primitive::I32(v) => a.assign_int(v.into()),
         Primitive::Vec(v) => a.assign_transient_blob(v),

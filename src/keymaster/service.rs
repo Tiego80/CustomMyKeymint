@@ -52,7 +52,7 @@ use crate::top::qwq2333::ohmykeymint::IOhMySecurityLevel::IOhMySecurityLevel;
 use crate::watchdog as wd;
 use anyhow::{Context, Result};
 use log::debug;
-use rsbinder::thread_state::CallingContext;
+use rsbinder::CallingContext;
 use rsbinder::{Status, Strong};
 
 /// Implementation of the IKeystoreService.

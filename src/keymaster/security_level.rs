@@ -77,7 +77,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use rsbinder as binder;
-use rsbinder::thread_state::CallingContext;
+use rsbinder::CallingContext;
 use rsbinder::{Status, Strong};
 
 /// The fallback limit on the number of keys per app.  All apps must stay within this limit.

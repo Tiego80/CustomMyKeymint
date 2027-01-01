@@ -3459,16 +3459,11 @@ impl KeystoreDB {
             };
             match inserter(newid) {
                 // If the id already existed, try again.
-                Err(rusqlite::Error::SqliteFailure(
-                    libsqlite3_sys::Error {
-                        code: libsqlite3_sys::ErrorCode::ConstraintViolation,
-                        extended_code: std::num::NonZero::new(
-                            libsqlite3_sys::SQLITE_CONSTRAINT_UNIQUE,
-                        )
-                        .unwrap(),
-                    },
-                    _,
-                )) => (),
+                Err(rusqlite::Error::SqliteFailure(error, _))
+                    if error.code == libsqlite3_sys::ErrorCode::ConstraintViolation
+                        && error.extended_code.get() == libsqlite3_sys::SQLITE_CONSTRAINT_UNIQUE =>
+                {
+                }
                 Err(e) => {
                     return Err(e).context(ks_err!("failed to insert into database."));
                 }
