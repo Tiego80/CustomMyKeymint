@@ -111,10 +111,15 @@ sampled wait to every covered TA call, including a 16-byte AES-GCM `update()`
 - `src/config.rs:1656` — default-config assertion updated to `[0, 0]`.
 - `docs/CONFIGURATION.md` — example `version = 4`, `[0, 0]` default in the
   table and example, timing prose rewritten to describe only current behavior.
-- CI: `workflow_dispatch` on `arena/ed1c523a-custommykeymint`.
+- CI: `workflow_dispatch` of "Build OhMyKeymint" on
+  `arena/ed1c523a-custommykeymint` at `e3f6cc8` — run 53101906550 is green:
+  `build-boringssl`, `setup-and-build (debug)`, `setup-and-build (release)` and
+  `lint` (`cargo fmt --check`, `cargo clippy --all-targets -D warnings`,
+  `cargo deny`) all succeeded. Release artifact
+  `CustomMyKeymint-1.4.6-339-e3f6cc8-dirty-release` (versionCode 339).
 
-**Not verified on device.** No Rust toolchain or Android target is available in
-this workspace, so the aarch64 gate (`cargo fmt`, `cargo clippy`, `cargo test`)
-and the on-device rescans are still outstanding. The device's existing
-`/data/misc/keystore/omk/config.toml` also still carries `[9, 21]` until the new
-build runs its migration or the value is edited by hand.
+**Not verified on device.** The aarch64 build gate is satisfied, but on-device
+rescans are still outstanding: the device's existing
+`/data/misc/keystore/omk/config.toml` still carries `[9, 21]` until the new
+build runs its migration or the value is edited by hand, and the probe aliases
+need to be re-run against the new binary.
